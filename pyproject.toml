@@ -29,7 +29,7 @@ Repository = "https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for
 Issues = "https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for-autonomous-agents/issues"
 
 [project.optional-dependencies]
-dev = ["build>=1.2", "ruff>=0.9"]
+dev = ["build>=1.2", "pillow>=11", "ruff>=0.9"]
 
 [project.scripts]
 reversa = "reversa.cli:main"

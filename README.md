@@ -10,6 +10,8 @@ Reversa sits between an MCP client and a local MCP server. It records tool
 effects, stages risky calls, deduplicates retries, and compensates only the
 actions downstream from a bad observation.
 
+![Reversa selectively recovers external MCP tool effects](docs/assets/demo.gif)
+
 It is framework-neutral, dependency-free at runtime, and uses the standard MCP
 stdio transport. The current release is experimental and intended for local
 development and evaluation.
