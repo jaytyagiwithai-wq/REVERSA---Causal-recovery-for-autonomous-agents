@@ -14,4 +14,8 @@ The demonstration uses `policy.json` to stage `write_text` and configure
 then returns an MCP tool error, modeling a service that applied a request but
 lost the success response.
 
+The six numbered output lines show the file before staging, after commit, after
+selective recovery, after a lost response, and after that second recovery. Both
+recoveries must end with `plan=free`.
+
 No model, API key, or network connection is required.

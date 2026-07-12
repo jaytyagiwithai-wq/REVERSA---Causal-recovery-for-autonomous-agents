@@ -91,8 +91,11 @@ def run_demo(workspace: Path) -> None:
                 "clientInfo": {"name": "reversa-demo", "version": "1.0.0"},
             },
         )
-        tools = client.request("tools/list", {})["result"]["tools"]
+        available_tools = client.request("tools/list", {})["result"]["tools"]
+        tool_names = {tool["name"] for tool in available_tools}
+        assert {"read_text", "write_text", "reversa__recover"}.issubset(tool_names)
 
+        original_state = document.read_text(encoding="utf-8").strip()
         observed = client.tool("read_text", {"path": "account.txt"})
         observation_id = observed["_meta"]["reversa"]["node_id"]
 
@@ -130,19 +133,25 @@ def run_demo(workspace: Path) -> None:
 
         status = client.tool("reversa__status", {})["structuredContent"]
 
+        committed_recovered = bool(recovered["structuredContent"]["compensated"])
+        timeout_recovered = bool(timeout_recovery["structuredContent"]["compensated"])
+
         print("REVERSA MCP RECOVERY DEMO")
         print("=========================")
-        print(f"discovered tools       {len(tools)}")
-        print(f"before staged commit   {before_commit}")
-        print(f"after staged commit    {after_commit}")
-        print(f"after causal recovery  {after_recovery}")
-        print(f"after timeout          {after_timeout}")
-        print(f"after timeout recovery {after_timeout_recovery}")
-        print(f"recorded nodes         {len(status['nodes'])}")
-        print(f"compensated effects    {len(recovered['structuredContent']['compensated'])}")
-        print(f"timeout compensation {len(timeout_recovery['structuredContent']['compensated'])}")
-        print(f"ledger                 {ledger}")
+        print(f"1. Original file                     {original_state}")
+        print(f"2. Staged write (not executed)       {before_commit}")
+        print(f"3. Committed write                   {after_commit}")
+        print(f"4. Recovery restored original        {after_recovery}")
+        print(f"5. Write succeeded, response lost    {after_timeout}")
+        print(f"6. Lost-response recovery restored   {after_timeout_recovery}")
+        print()
+        print("Recovery checks")
+        print(f"  committed write compensated        {'yes' if committed_recovered else 'no'}")
+        print(f"  lost-response write compensated    {'yes' if timeout_recovered else 'no'}")
+        print(f"  recorded causal nodes              {len(status['nodes'])}")
+        print(f"  ledger                             {ledger}")
 
+        assert original_state == "plan=free"
         assert before_commit == "plan=free"
         assert after_commit == "plan=enterprise"
         assert after_recovery == "plan=free"
