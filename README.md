@@ -1,172 +1,227 @@
 # Reversa
 
-Selective recovery for tool-using agents.
+**An undo button for MCP agents.**
 
-Reversa records the causal relationship between observations, decisions, and
-external effects. If an input is later found to be wrong or untrusted, the
-runtime compensates only the work that depended on it. Independent work stays
-committed.
+[![CI](https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for-autonomous-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for-autonomous-agents/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-2563eb)](pyproject.toml)
+[![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-0f766e)](LICENSE)
 
-The project is experimental. The storage format and public API may change
-before version 1.0.
+Reversa sits between an MCP client and a local MCP server. It records tool
+effects, stages risky calls, deduplicates retries, and compensates only the
+actions downstream from a bad observation.
 
-## Why this exists
+It is framework-neutral, dependency-free at runtime, and uses the standard MCP
+stdio transport. The current release is experimental and intended for local
+development and evaluation.
 
-Long-running agents rarely fail cleanly. A retry can duplicate a payment, a
-checkpoint can replay a different tool call, and a full restart can discard
-work that was already correct. Ordinary tracing explains the sequence of
-events but does not provide a recovery boundary.
+![Reversa deterministic benchmark results](docs/assets/benchmark.svg)
 
-Reversa uses three small primitives:
+Raw results and the scripts that produced this chart are committed under
+[`benchmarks/`](benchmarks/). These are synthetic local tests, not production
+claims.
 
-- **Effect ledger** — an append-oriented record of tool calls and results.
-- **Causal edges** — explicit dependencies between inputs and effects.
-- **Compensation** — application code that semantically reverses an effect.
-
-```mermaid
-flowchart LR
-    A[Trusted observation] --> B[Analytics write]
-    C[Invalid observation] --> D[CRM update]
-    D --> E[Subscription change]
-    E --> F[Refund]
-    F --> G[Email draft]
-
-    classDef kept fill:#d9f99d,stroke:#3f6212,color:#1a2e05
-    classDef reverted fill:#fecaca,stroke:#991b1b,color:#450a0a
-    class B kept
-    class C,D,E,F,G reverted
-```
-
-Invalidating `C` compensates `D` through `G`. `B` is not touched.
-
-## Install
-
-Reversa has no runtime dependencies and supports Python 3.10 or newer.
+## See it work
 
 ```bash
 python -m pip install -e .
+python examples/mcp/demo_client.py
 ```
 
-## Basic use
+The demo runs a real filesystem MCP server through Reversa. It:
 
-```python
-import asyncio
+1. Reads a file and records the observation.
+2. Stages a destructive write without executing it.
+3. Commits the staged write.
+4. Invalidates the source observation and restores the file.
+5. Simulates a timeout after another write has already happened.
+6. Restores that externalized write from the recorded recovery data.
 
-from reversa import FunctionAdapter, Reversa, SQLiteLedger
+Typical output:
 
-account = {"plan": "free"}
-
-
-def upgrade(payload):
-    previous = account["plan"]
-    account["plan"] = payload["plan"]
-    return {"previous": previous}
-
-
-def restore(_payload, result):
-    account["plan"] = result["previous"]
-
-
-async def main():
-    runtime = Reversa(SQLiteLedger("reversa.db"))
-    runtime.register(
-        FunctionAdapter("upgrade_plan", upgrade, compensate=restore)
-    )
-
-    tx = runtime.transaction("account-upgrade")
-    request = tx.observe("upgrade_request", {"plan": "pro"})
-
-    await tx.run(
-        "upgrade_plan",
-        {"plan": "pro"},
-        depends_on=[request],
-        idempotency_key="account-42:upgrade:pro",
-    )
-
-    await tx.recover_from(request, reason="request was withdrawn")
-
-
-asyncio.run(main())
+```text
+REVERSA MCP RECOVERY DEMO
+=========================
+before staged commit   plan=free
+after staged commit    plan=enterprise
+after causal recovery  plan=free
+after timeout          plan=unknown
+after timeout recovery plan=free
 ```
 
-Adapters accept synchronous or asynchronous callables, so the runtime can wrap
-tools from an existing agent framework without owning the agent loop.
-
-## Run the example
+## Wrap an MCP server
 
 ```bash
-python examples/refund_recovery.py --ledger demo.db
-reversa inspect demo.db
-reversa graph demo.db --output recovery.dot
+reversa mcp proxy \
+  --ledger reversa.db \
+  --policy reversa-policy.json \
+  -- python path/to/server.py
 ```
 
-The example creates two branches. It invalidates a customer ticket and reverses
-the dependent CRM, subscription, refund, and draft-email effects while
-preserving an unrelated analytics write.
+On Windows PowerShell, use the same arguments on one line.
 
-## Adapter contract
+The proxy forwards initialization, notifications, resources, prompts, and
+ordinary JSON-RPC messages unchanged. It intercepts `tools/list` and
+`tools/call`, then adds four local control tools:
 
-An effect adapter has up to three operations:
-
-| Operation | Purpose |
+| Tool | Purpose |
 | --- | --- |
-| `execute(payload)` | Apply the effect and return the data needed for recovery. |
-| `verify(payload, result)` | Check the postcondition. Defaults to `True`. |
-| `compensate(payload, result)` | Semantically undo the effect. |
+| `reversa__status` | Inspect nodes recorded in the current session. |
+| `reversa__commit` | Release one staged action. |
+| `reversa__discard` | Drop a staged action without executing it. |
+| `reversa__recover` | Compensate a causal branch from a selected root. |
 
-Compensation must be idempotent. It may run after an execution timeout when the
-runtime cannot know whether the remote service applied the original request.
-See [the adapter contract](docs/adapter-contract.md) before connecting a real
-service.
+## Policy
+
+Policies are local JSON files. They do not trust server-provided tool
+annotations unless explicitly configured to do so.
+
+```json
+{
+  "default_mode": "record",
+  "dependency_mode": "sequential",
+  "trust_tool_annotations": false,
+  "tools": {
+    "read_*": {
+      "mode": "record",
+      "read_only": true
+    },
+    "write_text": {
+      "mode": "stage",
+      "compensation": {
+        "tool": "restore_text",
+        "arguments": {
+          "path": "$request.path",
+          "previous_content": "$result.structuredContent.previousContent",
+          "existed": "$result.structuredContent.existed"
+        }
+      }
+    },
+    "delete_*": {
+      "mode": "block"
+    }
+  }
+}
+```
+
+Rules support exact names and shell-style patterns. Modes are `record`, `stage`,
+and `block`. Compensation arguments can reference values under `$request`,
+`$result`, and `$node`.
+
+See [MCP proxy configuration](docs/mcp-proxy.md) for the complete contract.
+
+## How recovery works
+
+```mermaid
+flowchart LR
+    Client[MCP client] --> Proxy[Reversa proxy]
+    Proxy --> Server[MCP server]
+    Proxy --> Ledger[(Effect ledger)]
+
+    O[Observation] --> A[CRM update]
+    A --> B[Subscription change]
+    B --> C[Refund]
+    D[Independent analytics]:::kept
+
+    classDef kept fill:#d9f99d,stroke:#3f6212,color:#1a2e05
+```
+
+Each tool call becomes an observation or effect node. In sequential mode,
+Reversa links calls automatically. Clients that already track provenance can
+provide exact parents in `_meta.reversa.dependsOn`.
+
+When a root is invalidated, Reversa walks its descendants deepest-first:
+
+- Staged actions are discarded.
+- Committed actions run their configured compensation tool.
+- Read-only observations are invalidated.
+- Nodes outside the affected branch remain committed.
+- Failed compensations remain visible for operator review.
+
+## Python runtime
+
+The lower-level API can wrap tools without MCP:
+
+```python
+from reversa import FunctionAdapter, Reversa, SQLiteLedger
+
+runtime = Reversa(SQLiteLedger("reversa.db"))
+runtime.register(
+    FunctionAdapter("upgrade_plan", upgrade, compensate=restore_plan)
+)
+
+tx = runtime.transaction("account-upgrade")
+request = tx.observe("upgrade_request", {"plan": "pro"})
+effect = await tx.run(
+    "upgrade_plan",
+    {"plan": "pro"},
+    depends_on=[request],
+    idempotency_key="account-42:upgrade:pro",
+)
+
+report = await tx.recover_from(request, reason="request was withdrawn")
+```
+
+`FunctionAdapter` accepts regular and async callables. Reversa also includes a
+deterministic `FaultInjectingAdapter` for failures before execution, after an
+effect, during verification, and during compensation.
+
+## Benchmarks
+
+```bash
+python benchmarks/run_all.py --cases 100 --output benchmarks/results.json
+python benchmarks/render_chart.py benchmarks/results.json docs/assets/benchmark.svg
+```
+
+The committed run contains two scenarios:
+
+- Selective recovery across randomly sized independent and affected branches.
+- End-to-end MCP recovery after a filesystem write succeeds but reports an
+  error, simulating a lost success response.
+
+Read [the methodology](docs/benchmark.md) before interpreting the results.
 
 ## Repository layout
 
 ```text
-src/reversa/       runtime, ledger, adapters, and CLI
-examples/          complete and minimal integrations
-tests/             behavioral tests
-benchmarks/        deterministic recovery-minimality benchmark
-docs/              design and integration notes
+src/reversa/           runtime, policy engine, MCP proxy, ledger, and CLI
+examples/mcp/          real stdio server, policy, and recovery demonstration
+examples/              direct Python runtime examples
+tests/                 unit and end-to-end protocol tests
+benchmarks/            raw results, runners, and chart renderer
+docs/                  design, safety, and integration notes
 ```
-
-## Benchmark
-
-The included benchmark measures how much valid work selective recovery keeps
-compared with discarding an entire run. It does not evaluate model quality.
-
-```bash
-python benchmarks/selective_recovery.py --cases 100
-```
-
-The methodology is documented in [docs/benchmark.md](docs/benchmark.md).
 
 ## Limits
 
 - Reversa cannot unsend an email or erase an action already observed by an
-  external party. Stage irreversible effects when possible.
-- Causal edges are explicit. Missing dependencies can produce an incomplete
-  recovery set.
-- Compensation code is business logic and must be tested like any other
-  production integration.
-- The current release runs recovery in one process. Distributed coordination is
-  planned but not implemented.
+  external party. Stage irreversible effects before releasing them.
+- Compensation definitions are trusted local code and policy. They must be
+  tested against concurrent changes and remote API behavior.
+- Sequential dependency inference is conservative. Exact causal recovery
+  requires explicit dependency metadata.
+- The stdio proxy serializes requests and runs recovery in one process.
+- The ledger is not yet encrypted or remotely coordinated.
+- Control tools are available to the connected client. Production deployments
+  need an external approval boundary before commit and recovery operations.
 
 ## Background
 
-The design follows recent work on task-scoped agent transactions and causal
-failure analysis:
+The design follows current work on semantic transactions, causal failure
+analysis, and execution-time agent infrastructure:
 
 - [Cordon: Semantic Transactions for Tool-Using LLM Agents](https://arxiv.org/abs/2606.17573)
-- [Causal Agent Replay: Counterfactual Attribution for LLM-Agent Failures](https://arxiv.org/abs/2606.08275)
-- [AgentRx: Systematic debugging for AI agents](https://www.microsoft.com/en-us/research/blog/systematic-debugging-for-ai-agents-introducing-the-agentrx-framework/)
+- [Causal Agent Replay](https://arxiv.org/abs/2606.08275)
+- [AI Runtime Infrastructure](https://arxiv.org/abs/2603.00495)
+- [MCP tools specification](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
 
-Reversa is an independent implementation and is not affiliated with the
-authors of those projects.
+Reversa is an independent implementation and is not affiliated with those
+projects.
 
 ## Contributing
 
-Issues and focused pull requests are welcome. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md).
+Focused issues and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md). Security reports should follow
+[SECURITY.md](SECURITY.md).
 
 ## License
 

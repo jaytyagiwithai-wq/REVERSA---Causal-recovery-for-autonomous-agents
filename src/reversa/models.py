@@ -15,9 +15,11 @@ class NodeKind(str, Enum):
 class NodeStatus(str, Enum):
     RECORDED = "recorded"
     PENDING = "pending"
+    STAGED = "staged"
     COMMITTED = "committed"
     FAILED = "failed"
     INVALIDATED = "invalidated"
+    DISCARDED = "discarded"
     COMPENSATED = "compensated"
     COMPENSATION_FAILED = "compensation_failed"
 

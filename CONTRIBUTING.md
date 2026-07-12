@@ -21,7 +21,8 @@ Run these checks before opening a pull request:
 
 ```bash
 python -m unittest discover -s tests -v
-python benchmarks/selective_recovery.py --cases 20
+python examples/mcp/demo_client.py
+python benchmarks/run_all.py --cases 20
 python -m compileall -q src examples benchmarks tests
 ```
 

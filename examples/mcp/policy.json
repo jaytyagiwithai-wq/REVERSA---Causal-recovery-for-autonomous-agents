@@ -1,0 +1,43 @@
+{
+  "default_mode": "record",
+  "dependency_mode": "sequential",
+  "trust_tool_annotations": false,
+  "tools": {
+    "read_*": {
+      "mode": "record",
+      "read_only": true
+    },
+    "hash_*": {
+      "mode": "record",
+      "read_only": true
+    },
+    "blocked_*": {
+      "mode": "block"
+    },
+    "write_text": {
+      "mode": "stage",
+      "compensation": {
+        "tool": "restore_text",
+        "arguments": {
+          "path": "$request.path",
+          "previous_content": "$result.structuredContent.previousContent",
+          "existed": "$result.structuredContent.existed"
+        }
+      }
+    },
+    "fail_after_write": {
+      "mode": "record",
+      "compensation": {
+        "tool": "restore_text",
+        "arguments": {
+          "path": "$request.path",
+          "previous_content": "$result.structuredContent.previousContent",
+          "existed": "$result.structuredContent.existed"
+        }
+      }
+    },
+    "restore_text": {
+      "mode": "record"
+    }
+  }
+}

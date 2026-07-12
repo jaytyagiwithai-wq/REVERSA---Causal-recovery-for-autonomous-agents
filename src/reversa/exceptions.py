@@ -27,3 +27,11 @@ class EffectExecutionError(ReversaError):
         self.effect_name = effect_name
         self.cause = cause
         super().__init__(f"effect {effect_name!r} failed at node {node_id}: {cause}")
+
+
+class EffectAppliedError(ReversaError):
+    """The external effect succeeded, but the operation later failed."""
+
+    def __init__(self, result: object, message: str) -> None:
+        self.result = result
+        super().__init__(message)

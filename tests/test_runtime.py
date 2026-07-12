@@ -6,6 +6,8 @@ from pathlib import Path
 
 from reversa import (
     EffectExecutionError,
+    FaultInjectingAdapter,
+    FaultPoint,
     FunctionAdapter,
     NodeStatus,
     Reversa,
@@ -85,6 +87,30 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state, [])
         self.assertIn(failed_ref.id, report.compensated)
 
+    async def test_fault_after_effect_retains_recovery_result(self) -> None:
+        state: list[str] = []
+
+        def apply(payload: dict[str, str]) -> dict[str, str]:
+            state.append(payload["value"])
+            return {"value": payload["value"]}
+
+        def undo(_payload: object, result: dict[str, str]) -> None:
+            state.remove(result["value"])
+
+        base = FunctionAdapter("append", apply, compensate=undo)
+        injected = FaultInjectingAdapter(base, FaultPoint.AFTER_EXECUTE)
+        runtime = Reversa(SQLiteLedger(":memory:"))
+        runtime.register(injected)
+        tx = runtime.transaction("after-effect")
+
+        with self.assertRaises(EffectExecutionError) as caught:
+            await tx.run("append", {"value": "written"})
+
+        failed_ref = runtime.ledger.get_node(caught.exception.node_id).ref
+        report = await tx.recover_from(failed_ref, reason="lost response")
+        self.assertTrue(report.ok)
+        self.assertEqual(state, [])
+
     async def test_compensation_failure_is_reported(self) -> None:
         def fail_compensation(_payload: object, _result: object) -> None:
             raise RuntimeError("service unavailable")
@@ -101,9 +127,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(report.ok)
         self.assertIn(effect.id, report.failed)
-        self.assertEqual(
-            runtime.ledger.get_node(effect.id).status, NodeStatus.COMPENSATION_FAILED
-        )
+        self.assertEqual(runtime.ledger.get_node(effect.id).status, NodeStatus.COMPENSATION_FAILED)
 
     async def test_recovery_root_must_belong_to_transaction(self) -> None:
         runtime = Reversa(SQLiteLedger(":memory:"))

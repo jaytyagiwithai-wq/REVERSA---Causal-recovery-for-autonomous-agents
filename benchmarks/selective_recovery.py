@@ -37,9 +37,7 @@ async def run_case(seed: int) -> dict[str, float | int]:
     safe_count = randomizer.randint(1, 5)
     parent = suspect
     for index in range(affected_count):
-        parent = await tx.run(
-            "write", {"key": f"affected-{index}"}, depends_on=[parent]
-        )
+        parent = await tx.run("write", {"key": f"affected-{index}"}, depends_on=[parent])
     for index in range(safe_count):
         await tx.run("write", {"key": f"safe-{index}"}, depends_on=[trusted])
 
@@ -62,9 +60,7 @@ async def benchmark(cases: int) -> dict[str, object]:
     return {
         "cases": cases,
         "total_effects": sum(int(result["total_effects"]) for result in results),
-        "compensation_failures": sum(
-            int(result["compensation_failures"]) for result in results
-        ),
+        "compensation_failures": sum(int(result["compensation_failures"]) for result in results),
         "mean_preservation_ratio": round(
             mean(float(result["preservation_ratio"]) for result in results), 4
         ),

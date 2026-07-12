@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="430" viewBox="0 0 1000 430" role="img" aria-labelledby="title desc">
+<title id="title">Reversa deterministic benchmark results</title>
+<desc id="desc">Selective work preservation and lost-response recovery compared with restart baselines.</desc>
+<style>
+  .title { font: 700 28px ui-sans-serif, system-ui; fill: #0f172a; }
+  .subtitle { font: 400 14px ui-sans-serif, system-ui; fill: #475569; }
+  .section { font: 650 16px ui-sans-serif, system-ui; fill: #0f172a; }
+  .label { font: 500 14px ui-sans-serif, system-ui; fill: #334155; text-anchor: end; }
+  .value { font: 650 14px ui-monospace, monospace; fill: #0f172a; }
+  .note { font: 400 12px ui-sans-serif, system-ui; fill: #64748b; }
+</style>
+<rect width="1000" height="430" rx="18" fill="#f8fafc"/>
+<text x="48" y="55" class="title">Recovery minimality</text>
+<text x="48" y="81" class="subtitle">Deterministic local benchmark · 100 cases per scenario · 2026-07-12</text>
+<text x="48" y="124" class="section">Valid committed work preserved after one branch is invalidated</text>
+<text x="250" y="161" class="label">Reversa</text>
+<rect x="430" y="145" width="460" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="430" y="145" width="195.3" height="24" rx="4" fill="#2563eb"/>
+<text x="905" y="162" class="value">42.5%</text>
+<text x="250" y="197" class="label">Full restart</text>
+<rect x="430" y="181" width="460" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="430" y="181" width="0.0" height="24" rx="4" fill="#94a3b8"/>
+<text x="905" y="198" class="value">0.0%</text>
+<text x="48" y="264" class="section">Externalized writes restored after a lost success response</text>
+<text x="250" y="301" class="label">Reversa</text>
+<rect x="430" y="285" width="460" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="430" y="285" width="460.0" height="24" rx="4" fill="#0f766e"/>
+<text x="905" y="302" class="value">100.0%</text>
+<text x="250" y="337" class="label">Process restart</text>
+<rect x="430" y="321" width="460" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="430" y="321" width="0.0" height="24" rx="4" fill="#94a3b8"/>
+<text x="905" y="338" class="value">0.0%</text>
+<text x="48" y="397" class="note">Synthetic benchmark. Full methodology and raw results are committed in benchmarks/.</text>
+</svg>

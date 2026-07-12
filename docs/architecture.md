@@ -1,7 +1,15 @@
 # Architecture
 
-Reversa sits between an agent loop and effectful tools. It does not inspect
-model reasoning and it does not require a particular orchestration framework.
+Reversa can sit directly between an agent loop and effectful tools or act as a
+stdio proxy between an MCP client and server. It does not inspect model
+reasoning and it does not require a particular orchestration framework.
+
+```text
+MCP client <-> Reversa stdio proxy <-> MCP server
+                    |
+                    +-> SQLite effect ledger
+                    +-> local policy
+```
 
 ## Data model
 
@@ -12,7 +20,8 @@ A transaction contains two node types:
   of compensating it.
 
 Directed edges mean "the child used the parent." The graph must remain acyclic.
-The current runtime relies on callers to declare these dependencies.
+The Python runtime accepts explicit dependencies. The MCP proxy can either
+chain tool calls sequentially or accept exact parents through request metadata.
 
 ## Execution path
 
@@ -37,6 +46,17 @@ the remote response after the service has already applied the action.
 This is selective rollback over explicit provenance. It is not yet
 counterfactual inference: the runtime does not guess missing edges or infer a
 cause from an unstructured trace.
+
+## MCP interception
+
+The proxy reads and writes newline-delimited JSON-RPC. It serializes upstream
+requests so each response can be durably associated with its node. Non-tool
+methods and notifications pass through without semantic changes.
+
+`tools/list` responses are extended with local control tools. `tools/call`
+requests are classified by local policy as record, stage, or block. Tool
+annotations are ignored for classification unless the operator explicitly
+trusts them.
 
 ## Persistence
 

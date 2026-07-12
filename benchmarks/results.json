@@ -1,0 +1,29 @@
+{
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.12.10",
+    "reversa": "0.2.0"
+  },
+  "generated_at": "2026-07-12T18:53:20.467338+00:00",
+  "mcp_lost_response": {
+    "baseline": {
+      "description": "Restarting the process does not compensate filesystem effects already externalized by this benchmark.",
+      "restart_recovery_success_rate": 0.0
+    },
+    "cases": 100,
+    "mean_recovery_ms": 13.627,
+    "p95_recovery_ms": 17.841,
+    "recovery_success_rate": 1.0,
+    "restored": 100
+  },
+  "selective_recovery": {
+    "baseline": {
+      "description": "Full restart discards all completed effects in this benchmark.",
+      "full_restart_preservation_ratio": 0.0
+    },
+    "cases": 100,
+    "compensation_failures": 0,
+    "mean_preservation_ratio": 0.4246,
+    "total_effects": 706
+  }
+}

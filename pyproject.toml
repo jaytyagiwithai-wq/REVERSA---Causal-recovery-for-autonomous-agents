@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reversa-runtime"
-version = "0.1.0"
-description = "Selective recovery for tool-using agents"
+version = "0.2.0"
+description = "Transactional recovery for MCP and tool-using agents"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -22,6 +22,11 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for-autonomous-agents"
+Repository = "https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for-autonomous-agents.git"
+Issues = "https://github.com/jaytyagiwithai-wq/REVERSA---Causal-recovery-for-autonomous-agents/issues"
 
 [project.optional-dependencies]
 dev = ["build>=1.2", "ruff>=0.9"]

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .mcp_proxy import run_proxy
 from .store import SQLiteLedger
 
 
@@ -68,10 +69,21 @@ def graph_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="reversa", description="Inspect Reversa recovery ledgers"
+def mcp_proxy_command(args: argparse.Namespace) -> int:
+    if not args.upstream or args.upstream == ["--"]:
+        raise SystemExit("provide an upstream MCP command after --")
+    return run_proxy(
+        args.upstream,
+        ledger_path=args.ledger,
+        policy_path=args.policy,
+        transaction_id=args.transaction,
+        timeout=args.timeout,
+        expose_control_tools=not args.hide_control_tools,
     )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="reversa", description="Inspect Reversa recovery ledgers")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     inspect_parser = subparsers.add_parser("inspect", help="print a transaction as JSON")
@@ -84,6 +96,21 @@ def build_parser() -> argparse.ArgumentParser:
     graph_parser.add_argument("--transaction", "-t")
     graph_parser.add_argument("--output", "-o")
     graph_parser.set_defaults(func=graph_command)
+
+    mcp_parser = subparsers.add_parser("mcp", help="MCP transport tools")
+    mcp_subparsers = mcp_parser.add_subparsers(dest="mcp_command", required=True)
+    proxy_parser = mcp_subparsers.add_parser("proxy", help="wrap a local MCP stdio server")
+    proxy_parser.add_argument("--ledger", default="reversa-mcp.db")
+    proxy_parser.add_argument("--policy")
+    proxy_parser.add_argument("--transaction")
+    proxy_parser.add_argument("--timeout", type=float, default=30.0)
+    proxy_parser.add_argument("--hide-control-tools", action="store_true")
+    proxy_parser.add_argument(
+        "upstream",
+        nargs=argparse.REMAINDER,
+        help="upstream command after --",
+    )
+    proxy_parser.set_defaults(func=mcp_proxy_command)
     return parser
 
 

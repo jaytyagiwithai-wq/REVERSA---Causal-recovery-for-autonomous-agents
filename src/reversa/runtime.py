@@ -7,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from .adapters import EffectAdapter
-from .exceptions import EffectExecutionError, ReversaError, VerificationError
+from .exceptions import EffectAppliedError, EffectExecutionError, ReversaError, VerificationError
 from .models import EffectRef, Node, NodeKind, NodeStatus, RecoveryReport
 from .store import SQLiteLedger
 
@@ -121,6 +121,8 @@ class Transaction:
             if not await selected.verify(payload, result):
                 raise VerificationError(f"postcondition failed for {selected.name!r}")
         except Exception as exc:
+            if isinstance(exc, EffectAppliedError):
+                result = exc.result
             self.runtime.ledger.update_node(
                 node.id,
                 status=NodeStatus.FAILED,
